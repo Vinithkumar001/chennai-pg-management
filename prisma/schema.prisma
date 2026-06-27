@@ -1,0 +1,237 @@
+// SHOGO:CUSTOM-START prisma-header
+// Managed by Shogo. Do not add a datasource `url` or change the generator `provider` — the database URL is configured in prisma.config.ts (Prisma 7+).
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+// SHOGO:CUSTOM-END
+
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  passwordHash   String   @map("password_hash")
+  name           String?
+  phone          String?
+  role           String   @default("TENANT") // ADMIN, OWNER, TENANT
+  avatar         String?
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  ownedProperties Property[]      @relation("PropertyOwner")
+  tenantProfile   TenantProfile?
+  bookings        Booking[]        @relation("BookingUser")
+  payments        Payment[]        @relation("PaymentUser")
+  complaints      Complaint[]      @relation("ComplaintUser")
+  assignedComplaints Complaint[]   @relation("ComplaintAgent")
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+model Property {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  address     String
+  city        String   @default("Chennai")
+  area        String?
+  pincode     String?
+  landmark    String?
+  latitude    Float?
+  longitude   Float?
+  coverImage  String?  @map("cover_image")
+  propertyType String  @default("PG") @map("property_type") // PG, HOSTEL, APARTMENT
+  gender      String   @default("COED") // MALE, FEMALE, COED
+  totalRooms  Int      @default(0) @map("total_rooms")
+  totalBeds   Int      @default(0) @map("total_beds")
+  occupiedBeds Int     @default(0) @map("occupied_beds")
+  isActive    Boolean  @default(true) @map("is_active")
+  isFeatured  Boolean  @default(false) @map("is_featured")
+  ownerId     String   @map("owner_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  owner       User           @relation("PropertyOwner", fields: [ownerId], references: [id])
+  rooms       Room[]
+  amenities   PropertyAmenity[]
+  bookings    Booking[]
+
+  @@map("properties")
+}
+
+model PropertyAmenity {
+  id         String  @id @default(cuid())
+  propertyId String  @map("property_id")
+  amenity    String  // WIFI, AC, FOOD, LAUNDRY, PARKING, GYM, etc.
+  icon       String?
+  details    String?
+
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, amenity])
+  @@map("property_amenities")
+}
+
+model Room {
+  id          String   @id @default(cuid())
+  roomNumber  String   @map("room_number")
+  roomType    String   @default("SHARING") @map("room_type") // SINGLE, DOUBLE, TRIPLE, SHARING, DORMITORY
+  floor       Int      @default(0)
+  capacity    Int      @default(1)
+  occupied    Int      @default(0)
+  rentAmount  Float    @default(0) @map("rent_amount")
+  depositAmount Float  @default(0) @map("deposit_amount")
+  isAC        Boolean  @default(false) @map("is_ac")
+  hasAttachedBathroom Boolean @default(false) @map("has_attached_bathroom")
+  isActive    Boolean  @default(true) @map("is_active")
+  propertyId  String   @map("property_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  beds        Bed[]
+  bookings    Booking[]
+
+  @@unique([propertyId, roomNumber])
+  @@map("rooms")
+}
+
+model Bed {
+  id          String   @id @default(cuid())
+  bedNumber   String   @map("bed_number")
+  status      String   @default("VACANT") // VACANT, OCCUPIED, RESERVED, MAINTENANCE
+  roomId      String   @map("room_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  room        Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  booking     Booking?
+
+  @@unique([roomId, bedNumber])
+  @@map("beds")
+}
+
+model TenantProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique @map("user_id")
+  aadhaarNumber   String?  @map("aadhaar_number")
+  panNumber       String?  @map("pan_number")
+  emergencyContact String? @map("emergency_contact")
+  emergencyName   String?  @map("emergency_name")
+  occupation      String?
+  company         String?
+  idVerified      Boolean  @default(false) @map("id_verified")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_profiles")
+}
+
+model Booking {
+  id          String   @id @default(cuid())
+  tenantId    String   @map("tenant_id")
+  propertyId  String   @map("property_id")
+  roomId      String   @map("room_id")
+  bedId       String?  @unique @map("bed_id")
+  status      String   @default("PENDING") // PENDING, CONFIRMED, ACTIVE, COMPLETED, CANCELLED
+  checkInDate DateTime @map("check_in_date")
+  checkOutDate DateTime? @map("check_out_date")
+  monthlyRent Float    @default(0) @map("monthly_rent")
+  securityDeposit Float @default(0) @map("security_deposit")
+  moveInDate  DateTime? @map("move_in_date")
+  moveOutDate DateTime? @map("move_out_date")
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant      User     @relation("BookingUser", fields: [tenantId], references: [id])
+  property    Property @relation(fields: [propertyId], references: [id])
+  room        Room     @relation(fields: [roomId], references: [id])
+  bed         Bed?     @relation(fields: [bedId], references: [id])
+  payments    Payment[]
+
+  @@map("bookings")
+}
+
+model Payment {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  bookingId     String?  @map("booking_id")
+  amount        Float
+  paymentType   String   @map("payment_type") // RENT, DEPOSIT, MAINTENANCE, LATE_FEE, UTILITY, OTHER
+  paymentMethod String   @default("CASH") @map("payment_method") // CASH, UPI, BANK_TRANSFER, CARD, ONLINE
+  status        String   @default("PENDING") // PENDING, COMPLETED, FAILED, REFUNDED
+  reference     String?
+  notes         String?
+  dueDate       DateTime? @map("due_date")
+  paidDate      DateTime? @map("paid_date")
+  receiptNumber String?  @map("receipt_number")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user          User     @relation("PaymentUser", fields: [userId], references: [id])
+  booking       Booking? @relation(fields: [bookingId], references: [id])
+
+  @@map("payments")
+}
+
+model Complaint {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  propertyId  String?  @map("property_id")
+  subject     String
+  description String
+  category    String   @default("MAINTENANCE") // MAINTENANCE, CLEANING, ELECTRICAL, PLUMBING, SECURITY, NOISE, FOOD, OTHER
+  priority    String   @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  status      String   @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED, CLOSED
+  assignedTo  String?  @map("assigned_to")
+  resolution  String?
+  resolvedAt  DateTime? @map("resolved_at")
+  rating      Int?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user        User     @relation("ComplaintUser", fields: [userId], references: [id])
+  assignee    User?    @relation("ComplaintAgent", fields: [assignedTo], references: [id])
+
+  @@map("complaints")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  title     String
+  message   String
+  type      String   @default("INFO") // INFO, SUCCESS, WARNING, ERROR, BOOKING, PAYMENT, COMPLAINT
+  isRead    Boolean  @default(false) @map("is_read")
+  link      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?  @map("user_id")
+  action    String   // CREATE, UPDATE, DELETE, LOGIN, LOGOUT, APPROVE, REJECT
+  entity    String   // User, Property, Room, Booking, Payment, Complaint
+  entityId  String?  @map("entity_id")
+  details   String?
+  ipAddress String?  @map("ip_address")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("audit_logs")
+}
